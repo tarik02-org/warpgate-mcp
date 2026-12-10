@@ -1,0 +1,53 @@
+name: cleanup
+
+# Deletes a pull request's build once it is closed. Once a day it also deletes image manifests
+# a replaced pull request build left untagged.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-release-${{ github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pull-request:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Delete the releases
+        run: |
+          gh release list --limit 200 --json tagName --jq ".[].tagName | select(endswith(\"-pr.$PR\"))" |
+            xargs -r -n 1 gh release delete --cleanup-tag --yes
+
+      - name: Delete the images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: warpgate-mcp
+          delete-tags: "*-pr.${{ github.event.pull_request.number }}"
+
+  untagged:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: warpgate-mcp
+          delete-untagged: true
