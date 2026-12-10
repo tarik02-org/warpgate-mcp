@@ -1,0 +1,95 @@
+name: release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release-please:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # The release pull request gets no checks: GitHub starts no workflows for what
+      # GITHUB_TOKEN opens. It only bumps the version and changelog.
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Nightlies are versioned ahead of the last release (0.1.0 → v0.1.1-nightly.<UTC time>), so
+      # version-sorting tools pick them over it.
+      - name: Choose the tag
+        run: |
+          tag="$RELEASE_TAG"
+          if [ -z "$tag" ]; then
+            IFS=. read -r major minor patch < <(jq -r '."."' .release-please-manifest.json)
+            tag="v$major.$minor.$((patch + 1))-nightly.$(date -u +%Y%m%d%H%M%S)"
+            git tag "$tag"
+          fi
+          echo "GORELEASER_CURRENT_TAG=$tag" >> "$GITHUB_ENV"
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --clean
+
+      - name: Delete all but the 15 newest nightly releases
+        if: env.RELEASE_TAG == ''
+        run: |
+          gh release list --limit 200 --json tagName --jq '.[].tagName | select(contains("-nightly."))' |
+            tail -n +16 |
+            xargs -r -n 1 gh release delete --cleanup-tag --yes
+
+      - name: Delete all but the 15 newest nightly images
+        if: env.RELEASE_TAG == ''
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: warpgate-mcp
+          delete-tags: "*-nightly.*"
+          keep-n-tagged: 15

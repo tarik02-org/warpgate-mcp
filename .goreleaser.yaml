@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: warpgate-mcp
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+dockers_v2:
+  - images:
+      - ghcr.io/tarik02-org/warpgate-mcp
+    dockerfile: Containerfile
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+      - "{{ if contains .Prerelease \"nightly\" }}nightly{{ end }}"
+    annotations:
+      "org.opencontainers.image.source": "{{ .GitURL }}"
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "index,manifest:org.opencontainers.image.licenses": "MIT"
+
+release:
+  prerelease: auto
+  # release-please already created a stable release; nightlies and PR builds get a new one.
+  mode: keep-existing
+  # The tag exists only in the runner's clone; GitHub creates it at this commit.
+  target_commitish: "{{ .FullCommit }}"
