@@ -9,13 +9,7 @@
       "changelog-path": "CHANGELOG.md",
       "pull-request-title-pattern": "chore: release ${version}",
       "pull-request-header": "Merge this pull request to publish the release.",
-      "pull-request-footer": "",
-      "extra-files": [
-        {
-          "type": "generic",
-          "path": "flake.nix"
-        }
-      ]
+      "pull-request-footer": ""
     }
   }
 }

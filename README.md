@@ -49,8 +49,8 @@ grants only `tickets_create`.
 ## Build
 
 ```sh
-nix build            # binary
-nix build .#image    # OCI image archive
+go build .
+goreleaser release --snapshot --clean   # release archives and images
 ```
 
 ## Releases
