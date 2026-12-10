@@ -31,7 +31,6 @@ type config struct {
 	Listen           string        `mapstructure:"listen"`
 	WarpgateURL      string        `mapstructure:"warpgate-url"`
 	WarpgateSSHHost  string        `mapstructure:"warpgate-ssh-host"`
-	WarpgateUsername string        `mapstructure:"warpgate-username"`
 	TicketDefaultTTL time.Duration `mapstructure:"ticket-default-ttl"`
 	TicketMaxTTL     time.Duration `mapstructure:"ticket-max-ttl"`
 }
@@ -59,7 +58,6 @@ func main() {
 	flags.String("listen", ":8080", "HTTP listen address (env LISTEN)")
 	flags.String("warpgate-url", "", "Warpgate base URL (env WARPGATE_URL)")
 	flags.String("warpgate-ssh-host", "", "host in the issued SSH login; defaults to the Warpgate URL host (env WARPGATE_SSH_HOST)")
-	flags.String("warpgate-username", "", "Warpgate user tickets are issued for (env WARPGATE_USERNAME)")
 	flags.Duration("ticket-default-ttl", time.Hour, "ticket lifetime when the caller sets none (env TICKET_DEFAULT_TTL)")
 	flags.Duration("ticket-max-ttl", 24*time.Hour, "longest ticket lifetime a caller may request (env TICKET_MAX_TTL)")
 	if err := v.BindPFlags(flags); err != nil {
@@ -72,8 +70,8 @@ func main() {
 }
 
 func run(cfg config) error {
-	if cfg.WarpgateURL == "" || cfg.WarpgateUsername == "" {
-		return errors.New("warpgate-url and warpgate-username are required")
+	if cfg.WarpgateURL == "" {
+		return errors.New("warpgate-url is required")
 	}
 	baseURL, err := url.Parse(cfg.WarpgateURL)
 	if err != nil {
@@ -142,7 +140,7 @@ func (h *handlers) listTargets(ctx context.Context, req *mcp.CallToolRequest, _ 
 			Kind string `json:"kind"`
 		} `json:"options"`
 	}
-	if err := h.call(ctx, req, http.MethodGet, "targets", nil, &targets); err != nil {
+	if err := h.call(ctx, req, http.MethodGet, "admin/api/targets", nil, &targets); err != nil {
 		return nil, listTargetsOutput{}, err
 	}
 
@@ -188,8 +186,18 @@ func (h *handlers) requestTicket(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, requestTicketOutput{}, fmt.Errorf("ttl must be between 1s and %s", h.cfg.TicketMaxTTL)
 	}
 
+	var info struct {
+		Username string `json:"username"`
+	}
+	if err := h.call(ctx, req, http.MethodGet, "api/info", nil, &info); err != nil {
+		return nil, requestTicketOutput{}, err
+	}
+	if info.Username == "" {
+		return nil, requestTicketOutput{}, errors.New("the Warpgate token belongs to no user")
+	}
+
 	body := map[string]any{
-		"username":    h.cfg.WarpgateUsername,
+		"username":    info.Username,
 		"target_name": in.Target,
 		"expiry":      time.Now().Add(ttl).UTC(),
 		"description": in.Description,
@@ -207,7 +215,7 @@ func (h *handlers) requestTicket(ctx context.Context, req *mcp.CallToolRequest, 
 		} `json:"ticket"`
 		Secret string `json:"secret"`
 	}
-	if err := h.call(ctx, req, http.MethodPost, "tickets", body, &created); err != nil {
+	if err := h.call(ctx, req, http.MethodPost, "admin/api/tickets", body, &created); err != nil {
 		return nil, requestTicketOutput{}, err
 	}
 
@@ -236,7 +244,6 @@ func (h *handlers) requestTicket(ctx context.Context, req *mcp.CallToolRequest, 
 	}, nil
 }
 
-// call forwards the caller's Warpgate API token to the admin API; the server holds no credentials.
 func (h *handlers) call(ctx context.Context, req *mcp.CallToolRequest, method, path string, in, out any) error {
 	token := req.Extra.Header.Get(tokenHeader)
 	if token == "" {
@@ -252,7 +259,7 @@ func (h *handlers) call(ctx context.Context, req *mcp.CallToolRequest, method, p
 		body = bytes.NewReader(data)
 	}
 
-	r, err := http.NewRequestWithContext(ctx, method, h.baseURL.JoinPath("@warpgate/admin/api", path).String(), body)
+	r, err := http.NewRequestWithContext(ctx, method, h.baseURL.JoinPath("@warpgate", path).String(), body)
 	if err != nil {
 		return err
 	}

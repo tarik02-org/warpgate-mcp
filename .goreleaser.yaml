@@ -18,7 +18,6 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# Stable releases carry release-please's notes; nightlies and PR builds need none.
 changelog:
   disable: true
 

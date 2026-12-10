@@ -1,8 +1,5 @@
 name: pr release
 
-# Publishes the head of a pull request labelled build-artifacts as the prerelease
-# v<next>-pr.<number>, with binaries and an image of the same tag, replaced on each push.
-# cleanup.yml deletes it once the pull request is closed.
 on:
   pull_request:
     types: [labeled, synchronize, reopened]

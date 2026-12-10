@@ -33,7 +33,6 @@ ssh "$(cat "$d/login")"
 | ---------------------- | -------------------- | -------------- |
 | `--listen`             | `LISTEN`             | `:8080`        |
 | `--warpgate-url`       | `WARPGATE_URL`       | required       |
-| `--warpgate-username`  | `WARPGATE_USERNAME`  | required       |
 | `--warpgate-ssh-host`  | `WARPGATE_SSH_HOST`  | Warpgate host  |
 | `--ticket-default-ttl` | `TICKET_DEFAULT_TTL` | `1h`           |
 | `--ticket-max-ttl`     | `TICKET_MAX_TTL`     | `24h`          |
@@ -42,9 +41,9 @@ MCP is served at `POST /mcp`, health at `GET /healthz`.
 
 ## Warpgate setup
 
-Tickets are issued for `WARPGATE_USERNAME`, so that user needs a role on every
-target agents may reach. The API token should belong to a user whose admin role
-grants only `tickets_create`.
+Tickets are issued for the user that owns the forwarded API token. Give that
+user a role on every target agents may reach, and an admin role that grants
+only `tickets_create`.
 
 ## Build
 

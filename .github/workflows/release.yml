@@ -1,7 +1,5 @@
 name: release
 
-# Every push to master publishes once checks pass: the release when release-please just
-# created one (its pull request was merged), a nightly prerelease otherwise.
 on:
   push:
     branches: [master]

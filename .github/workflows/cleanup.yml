@@ -1,7 +1,5 @@
 name: cleanup
 
-# Deletes a pull request's build once it is closed. Once a day it also deletes image manifests
-# a replaced pull request build left untagged.
 on:
   pull_request:
     types: [closed]
